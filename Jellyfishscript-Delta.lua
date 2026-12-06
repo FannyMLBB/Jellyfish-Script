@@ -1,17 +1,19 @@
 --[[
-    KINETIC ORBITAL CORE UI (Dummy Preview)
-    Konsep: Multi-Ring Astrolabe + Orbiting Satellites + Live Energy Tethers
+    ULTRON // PRIME-OS (First-Person POV Visor HUD - Dummy)
     Kompatibel: Delta Executor (Touch & Mouse)
+    Fitur UI: Fullscreen Visor Frame, Rotating Reticle (Non-Blocking),
+              Live Scanline, Left Directives, Right Neural Log, Sleep Mode
 ]]
 
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
-local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
+local Stats = game:GetService("Stats")
 
 local LP = Players.LocalPlayer
-local GUI_NAME = "KineticOrbitalUI"
+local GUI_NAME = "UltronPOV_HUD"
 
+-- 1. Safe GUI Parent (Delta)
 local function getGuiParent()
     local ok, hui = pcall(function() return gethui and gethui() end)
     if ok and hui then return hui end
@@ -23,20 +25,19 @@ end
 local GuiParent = getGuiParent()
 if GuiParent:FindFirstChild(GUI_NAME) then GuiParent[GUI_NAME]:Destroy() end
 
--- Palet Cyber-Astral (Gelap + Neon Ungu & Oranye)
-local C_VOID   = Color3.fromRGB(10, 9, 16)
-local C_PURPLE = Color3.fromRGB(175, 85, 255)
-local C_ORANGE = Color3.fromRGB(255, 130, 55)
-local C_DIM    = Color3.fromRGB(90, 82, 115)
-local C_TEXT   = Color3.fromRGB(245, 240, 255)
+-- Palet Ultron Prime
+local C_DARK    = Color3.fromRGB(10, 5, 7)
+local C_METAL   = Color3.fromRGB(18, 12, 14)
+local C_CRIMSON = Color3.fromRGB(255, 34, 51)
+local C_EMBER   = Color3.fromRGB(255, 110, 35)
+local C_DIM     = Color3.fromRGB(115, 45, 52)
+local C_TEXT    = Color3.fromRGB(255, 225, 228)
 
-local T_SPRING = TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
-local T_FAST   = TweenInfo.new(0.20, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local T_FAST    = TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local T_SPRING  = TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 
 local Connections = {}
-local isMinimized = false
-local orbitScale = 1
-local targetOrbitScale = 1
+local isSleeping = false
 
 local ScreenGui = Instance.new("ScreenGui")
 ScreenGui.Name = GUI_NAME
@@ -45,335 +46,315 @@ ScreenGui.IgnoreGuiInset = true
 ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 ScreenGui.Parent = GuiParent
 
--- 1. Container Utama (Titik Pusat Gravitasi)
-local Hub = Instance.new("Frame")
-Hub.Name = "OrbitalHub"
-Hub.AnchorPoint = Vector2.new(0.5, 0.5)
-Hub.Position = UDim2.new(0.5, 0, 0.5, 0)
-Hub.Size = UDim2.fromOffset(340, 340)
-Hub.BackgroundTransparency = 1
-Hub.Parent = ScreenGui
+-- Container Utama POV (Semua elemen non-interaktif punya Active = false agar tidak menghalangi game)
+local HUD = Instance.new("Frame")
+HUD.Name = "VisorContainer"
+HUD.Size = UDim2.fromScale(1, 1)
+HUD.BackgroundTransparency = 1
+HUD.Active = false
+HUD.Parent = ScreenGui
 
--- Helper: Efek Shockwave Lingkaran Saat Klik
-local function spawnShockwave(parentFrame, color, maxSize)
-    local wave = Instance.new("Frame")
-    wave.AnchorPoint = Vector2.new(0.5, 0.5)
-    wave.Position = UDim2.fromScale(0.5, 0.5)
-    wave.Size = UDim2.fromOffset(16, 16)
-    wave.BackgroundTransparency = 1
-    wave.ZIndex = 20
-    wave.Parent = parentFrame
-    local c = Instance.new("UICorner") c.CornerRadius = UDim.new(1, 0) c.Parent = wave
-    local s = Instance.new("UIStroke")
-    s.Color = color s.Thickness = 2.5 s.Transparency = 0.1 s.Parent = wave
+-- 2. Efek Garis Scan & Bingkai Visor Atas-Bawah
+local ScanLine = Instance.new("Frame")
+ScanLine.Size = UDim2.new(1, 0, 0, 2)
+ScanLine.Position = UDim2.new(0, 0, 0, 0)
+ScanLine.BackgroundColor3 = C_CRIMSON
+ScanLine.BackgroundTransparency = 0.72
+ScanLine.BorderSizePixel = 0
+ScanLine.Active = false
+ScanLine.Parent = HUD
 
-    local t = TweenService:Create(wave, TweenInfo.new(0.5, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
-        Size = UDim2.fromOffset(maxSize, maxSize)
-    })
-    TweenService:Create(s, TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-        Transparency = 1, Thickness = 0.5
-    }):Play()
-    t:Play()
-    t.Completed:Connect(function() wave:Destroy() end)
+local TopVisor = Instance.new("Frame")
+TopVisor.Size = UDim2.new(1, 0, 0, 54)
+TopVisor.BackgroundColor3 = C_DARK
+TopVisor.BackgroundTransparency = 0.25
+TopVisor.BorderSizePixel = 0
+TopVisor.Active = false
+TopVisor.Parent = HUD
+local tvGrad = Instance.new("UIGradient")
+tvGrad.Rotation = 90
+tvGrad.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(1, 1) })
+tvGrad.Parent = TopVisor
+
+local TopBorder = Instance.new("Frame")
+TopBorder.AnchorPoint = Vector2.new(0.5, 1)
+TopBorder.Position = UDim2.new(0.5, 0, 1, 0)
+TopBorder.Size = UDim2.new(0.72, 0, 0, 1.5)
+TopBorder.BackgroundColor3 = C_CRIMSON
+TopBorder.BackgroundTransparency = 0.45
+TopBorder.BorderSizePixel = 0
+TopBorder.Parent = TopVisor
+
+local BotVisor = Instance.new("Frame")
+BotVisor.AnchorPoint = Vector2.new(0, 1)
+BotVisor.Position = UDim2.new(0, 0, 1, 0)
+BotVisor.Size = UDim2.new(1, 0, 0, 34)
+BotVisor.BackgroundColor3 = C_DARK
+BotVisor.BackgroundTransparency = 0.25
+BotVisor.BorderSizePixel = 0
+BotVisor.Active = false
+BotVisor.Parent = HUD
+local bvGrad = Instance.new("UIGradient")
+bvGrad.Rotation = -90
+bvGrad.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.15), NumberSequenceKeypoint.new(1, 1) })
+bvGrad.Parent = BotVisor
+
+-- 3. Header Tengah (ULTRON // PRIME-OS + Live FPS & Ping)
+local HeaderTitle = Instance.new("TextLabel")
+HeaderTitle.AnchorPoint = Vector2.new(0.5, 0)
+HeaderTitle.Position = UDim2.new(0.5, 0, 0, 10)
+HeaderTitle.Size = UDim2.fromOffset(260, 18)
+HeaderTitle.BackgroundTransparency = 1
+HeaderTitle.Font = Enum.Font.Code
+HeaderTitle.Text = "ULTRON // PRIME-OS"
+HeaderTitle.TextColor3 = C_CRIMSON
+HeaderTitle.TextSize = 15
+HeaderTitle.Parent = TopVisor
+
+local TelemetryLbl = Instance.new("TextLabel")
+TelemetryLbl.AnchorPoint = Vector2.new(0.5, 0)
+TelemetryLbl.Position = UDim2.new(0.5, 0, 0, 29)
+TelemetryLbl.Size = UDim2.fromOffset(260, 14)
+TelemetryLbl.BackgroundTransparency = 1
+TelemetryLbl.Font = Enum.Font.Code
+TelemetryLbl.Text = "60 FPS | 0 MS | STRINGS: NONE"
+TelemetryLbl.TextColor3 = C_EMBER
+TelemetryLbl.TextSize = 10
+TelemetryLbl.Parent = TopVisor
+
+-- Tombol [ SLEEP ] & [ X ] di Kanan Atas
+local function makeTopBtn(text, offsetRight, col)
+    local b = Instance.new("TextButton")
+    b.AnchorPoint = Vector2.new(1, 0)
+    b.Position = UDim2.new(1, -offsetRight, 0, 12)
+    b.Size = UDim2.fromOffset(text == "[ X ]" and 44 or 74, 24)
+    b.BackgroundColor3 = C_METAL
+    b.BackgroundTransparency = 0.2
+    b.Font = Enum.Font.Code
+    b.Text = text
+    b.TextColor3 = col
+    b.TextSize = 11
+    b.AutoButtonColor = false
+    b.Parent = TopVisor
+    local s = Instance.new("UIStroke") s.Color = col s.Thickness = 1 s.Transparency = 0.4 s.Parent = b
+    return b
 end
 
--- 2. Cincin Mekanik Berlapis (Counter-Rotating Rings)
-local RingOuter = Instance.new("Frame")
-RingOuter.AnchorPoint = Vector2.new(0.5, 0.5)
-RingOuter.Position = UDim2.fromScale(0.5, 0.5)
-RingOuter.Size = UDim2.fromOffset(275, 275)
-RingOuter.BackgroundTransparency = 1
-RingOuter.ZIndex = 2
-RingOuter.Parent = Hub
-local roC = Instance.new("UICorner") roC.CornerRadius = UDim.new(1, 0) roC.Parent = RingOuter
-local roS = Instance.new("UIStroke") roS.Color = C_PURPLE roS.Thickness = 1.2 roS.Transparency = 0.55 roS.Parent = RingOuter
-local roG = Instance.new("UIGradient")
-roG.Transparency = NumberSequence.new({
-    NumberSequenceKeypoint.new(0, 0.1),
-    NumberSequenceKeypoint.new(0.25, 0.9),
-    NumberSequenceKeypoint.new(0.5, 0.2),
-    NumberSequenceKeypoint.new(0.75, 0.95),
-    NumberSequenceKeypoint.new(1, 0.1),
-})
-roG.Parent = roS
+local CloseBtn = makeTopBtn("[ X ]", 14, C_CRIMSON)
+local SleepBtn = makeTopBtn("[ SLEEP ]", 66, C_TEXT)
 
--- 36 Garis Derajat Prosedural (Astrolabe Ticks) pada Cincin Luar
-for i = 0, 35 do
-    local tickHolder = Instance.new("Frame")
-    tickHolder.AnchorPoint = Vector2.new(0.5, 0.5)
-    tickHolder.Position = UDim2.fromScale(0.5, 0.5)
-    tickHolder.Size = UDim2.fromScale(1, 1)
-    tickHolder.Rotation = i * 10
-    tickHolder.BackgroundTransparency = 1
-    tickHolder.Parent = RingOuter
+-- 4. Center Targeting Reticle (Non-Blocking, Berputar Pelan)
+local Reticle = Instance.new("Frame")
+Reticle.AnchorPoint = Vector2.new(0.5, 0.5)
+Reticle.Position = UDim2.fromScale(0.5, 0.5)
+Reticle.Size = UDim2.fromOffset(110, 110)
+Reticle.BackgroundTransparency = 1
+Reticle.Active = false
+Reticle.Parent = HUD
 
-    local isMajor = (i % 3 == 0)
-    local tick = Instance.new("Frame")
-    tick.AnchorPoint = Vector2.new(0.5, 0)
-    tick.Position = UDim2.new(0.5, 0, 0, 2)
-    tick.Size = UDim2.fromOffset(isMajor and 2 or 1, isMajor and 9 or 4)
-    tick.BackgroundColor3 = isMajor and C_ORANGE or C_PURPLE
-    tick.BackgroundTransparency = isMajor and 0.25 or 0.65
-    tick.BorderSizePixel = 0
-    tick.Parent = tickHolder
+local RetRing = Instance.new("Frame")
+RetRing.AnchorPoint = Vector2.new(0.5, 0.5)
+RetRing.Position = UDim2.fromScale(0.5, 0.5)
+RetRing.Size = UDim2.fromOffset(78, 78)
+RetRing.Rotation = 45
+RetRing.BackgroundTransparency = 1
+RetRing.Active = false
+RetRing.Parent = Reticle
+local rrs = Instance.new("UIStroke") rrs.Color = C_CRIMSON rrs.Thickness = 1.2 rrs.Transparency = 0.65 rrs.Parent = RetRing
+
+local RetInner = Instance.new("Frame")
+RetInner.AnchorPoint = Vector2.new(0.5, 0.5)
+RetInner.Position = UDim2.fromScale(0.5, 0.5)
+RetInner.Size = UDim2.fromOffset(48, 48)
+RetInner.BackgroundTransparency = 1
+RetInner.Active = false
+RetInner.Parent = Reticle
+local ric = Instance.new("UICorner") ric.CornerRadius = UDim.new(1, 0) ric.Parent = RetInner
+local ris = Instance.new("UIStroke") ris.Color = C_EMBER ris.Thickness = 1 ris.Transparency = 0.72 ris.Parent = RetInner
+
+local function makeCross(sz)
+    local l = Instance.new("Frame")
+    l.AnchorPoint = Vector2.new(0.5, 0.5)
+    l.Position = UDim2.fromScale(0.5, 0.5)
+    l.Size = sz
+    l.BackgroundColor3 = C_CRIMSON
+    l.BackgroundTransparency = 0.65
+    l.BorderSizePixel = 0
+    l.Active = false
+    l.Parent = Reticle
 end
+makeCross(UDim2.fromOffset(14, 1))
+makeCross(UDim2.fromOffset(1, 14))
 
--- Cincin Tengah (Berputar Berlawanan Arah + Segmen Berlian)
-local RingMid = Instance.new("Frame")
-RingMid.AnchorPoint = Vector2.new(0.5, 0.5)
-RingMid.Position = UDim2.fromScale(0.5, 0.5)
-RingMid.Size = UDim2.fromOffset(170, 170)
-RingMid.BackgroundTransparency = 1
-RingMid.ZIndex = 3
-RingMid.Parent = Hub
-local rmC = Instance.new("UICorner") rmC.CornerRadius = UDim.new(1, 0) rmC.Parent = RingMid
-local rmS = Instance.new("UIStroke") rmS.Color = C_ORANGE rmS.Thickness = 1.5 rmS.Transparency = 0.45 rmS.Parent = RingMid
-local rmG = Instance.new("UIGradient")
-rmG.Transparency = NumberSequence.new({
-    NumberSequenceKeypoint.new(0, 0.05),
-    NumberSequenceKeypoint.new(0.45, 0.95),
-    NumberSequenceKeypoint.new(0.55, 0.95),
-    NumberSequenceKeypoint.new(1, 0.05),
-})
-rmG.Parent = rmS
+-- 5. Right Wing: Neural Terminal Log (Live Feed)
+local LogPanel = Instance.new("Frame")
+LogPanel.AnchorPoint = Vector2.new(1, 0.5)
+LogPanel.Position = UDim2.new(1, -18, 0.5, 0)
+LogPanel.Size = UDim2.fromOffset(175, 130)
+LogPanel.BackgroundColor3 = C_DARK
+LogPanel.BackgroundTransparency = 0.35
+LogPanel.Parent = HUD
+local lps = Instance.new("UIStroke") lps.Color = C_CRIMSON lps.Thickness = 1 lps.Transparency = 0.55 lps.Parent = LogPanel
 
--- 3. Layer Garis Laser Energi (Tethers)
-local TetherLayer = Instance.new("Frame")
-TetherLayer.Size = UDim2.fromScale(1, 1)
-TetherLayer.BackgroundTransparency = 1
-TetherLayer.ZIndex = 4
-TetherLayer.Parent = Hub
+local LogHeader = Instance.new("TextLabel")
+LogHeader.Size = UDim2.new(1, -12, 0, 20)
+LogHeader.Position = UDim2.new(0, 8, 0, 4)
+LogHeader.BackgroundTransparency = 1
+LogHeader.Font = Enum.Font.Code
+LogHeader.Text = "NEURAL TERMINAL LOG"
+LogHeader.TextColor3 = C_CRIMSON
+LogHeader.TextSize = 10
+LogHeader.TextXAlignment = Enum.TextXAlignment.Left
+LogHeader.Parent = LogPanel
 
--- 4. Reaktor Inti Tengah (Drag Handle + Minimize Trigger + Visualizer)
-local Core = Instance.new("TextButton")
-Core.Name = "ReactorCore"
-Core.AnchorPoint = Vector2.new(0.5, 0.5)
-Core.Position = UDim2.fromScale(0.5, 0.5)
-Core.Size = UDim2.fromOffset(74, 74)
-Core.BackgroundColor3 = C_VOID
-Core.BackgroundTransparency = 0.15
-Core.Text = ""
-Core.AutoButtonColor = false
-Core.ZIndex = 12
-Core.Parent = Hub
-local coreC = Instance.new("UICorner") coreC.CornerRadius = UDim.new(1, 0) coreC.Parent = Core
-local coreS = Instance.new("UIStroke") coreS.Color = C_PURPLE coreS.Thickness = 2 coreS.Transparency = 0.15 coreS.Parent = Core
+local LogText = Instance.new("TextLabel")
+LogText.Position = UDim2.new(0, 8, 0, 26)
+LogText.Size = UDim2.new(1, -16, 1, -32)
+LogText.BackgroundTransparency = 1
+LogText.Font = Enum.Font.Code
+LogText.TextColor3 = C_TEXT
+LogText.TextSize = 9
+LogText.TextXAlignment = Enum.TextXAlignment.Left
+LogText.TextYAlignment = Enum.TextYAlignment.Top
+LogText.TextWrapped = true
+LogText.Parent = LogPanel
 
--- Inti Berlian Berputar di Dalam Core
-local InnerDiamond = Instance.new("Frame")
-InnerDiamond.AnchorPoint = Vector2.new(0.5, 0.5)
-InnerDiamond.Position = UDim2.fromScale(0.5, 0.5)
-InnerDiamond.Size = UDim2.fromOffset(36, 36)
-InnerDiamond.Rotation = 45
-InnerDiamond.BackgroundColor3 = C_PURPLE
-InnerDiamond.BackgroundTransparency = 0.82
-InnerDiamond.ZIndex = 13
-InnerDiamond.Parent = Core
-local idC = Instance.new("UICorner") idC.CornerRadius = UDim.new(0, 6) idC.Parent = InnerDiamond
-local idS = Instance.new("UIStroke") idS.Color = C_ORANGE idS.Thickness = 1.4 idS.Transparency = 0.3 idS.Parent = InnerDiamond
+local LogLines = {
+    "> HIVE SYNC: 100%",
+    "> VISOR OPTICS: ONLINE",
+    "> AWAITING DIRECTIVE..."
+}
+local function pushLog(msg)
+    table.insert(LogLines, "> " .. msg)
+    if #LogLines > 6 then table.remove(LogLines, 1) end
+    LogText.Text = table.concat(LogLines, "\n")
+end
+LogText.Text = table.concat(LogLines, "\n")
 
--- Label Status Core
-local CoreLabel = Instance.new("TextLabel")
-CoreLabel.AnchorPoint = Vector2.new(0.5, 0.5)
-CoreLabel.Position = UDim2.fromScale(0.5, 0.5)
-CoreLabel.Size = UDim2.fromScale(1, 1)
-CoreLabel.BackgroundTransparency = 1
-CoreLabel.Font = Enum.Font.Code
-CoreLabel.Text = "0/5"
-CoreLabel.TextColor3 = C_TEXT
-CoreLabel.TextSize = 13
-CoreLabel.ZIndex = 14
-CoreLabel.Parent = Core
+-- 6. Left Wing: Tactical Directives (Tombol Fitur)
+local LeftPanel = Instance.new("Frame")
+LeftPanel.AnchorPoint = Vector2.new(0, 0.5)
+LeftPanel.Position = UDim2.new(0, 18, 0.5, 0)
+LeftPanel.Size = UDim2.fromOffset(156, 195)
+LeftPanel.BackgroundTransparency = 1
+LeftPanel.Parent = HUD
 
--- 5. Satelit Fitur yang Mengorbit
-local Features = {
-    { name = "AUTO CAST",  angle = 0,   radius = 122, speed = 22,  active = false },
-    { name = "AUTO SHAKE", angle = 72,  radius = 122, speed = 22,  active = false },
-    { name = "AUTO REEL",  angle = 144, radius = 122, speed = 22,  active = false },
-    { name = "WALK WATER", angle = 216, radius = 122, speed = 22,  active = false },
-    { name = "AUTO SELL",  angle = 288, radius = 122, speed = 22,  active = false },
+local LeftLayout = Instance.new("UIListLayout")
+LeftLayout.Padding = UDim.new(0, 7)
+LeftLayout.Parent = LeftPanel
+
+local Directives = {
+    { name = "AUTO_CAST",  active = false },
+    { name = "AUTO_SHAKE", active = false },
+    { name = "AUTO_REEL",  active = false },
+    { name = "WALK_WATER", active = false },
+    { name = "AUTO_SELL",  active = false },
 }
 
-local Satellites = {}
-local activeCount = 0
+for _, dir in ipairs(Directives) do
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(1, 0, 0, 32)
+    btn.BackgroundColor3 = C_DARK
+    btn.BackgroundTransparency = 0.25
+    btn.Text = ""
+    btn.AutoButtonColor = false
+    btn.Parent = LeftPanel
 
-local function updateCoreEnergy()
-    activeCount = 0
-    for _, f in ipairs(Features) do if f.active then activeCount += 1 end end
-    CoreLabel.Text = activeCount .. "/5"
-    local isCharged = activeCount > 0
-    TweenService:Create(coreS, T_FAST, { Color = isCharged and C_ORANGE or C_PURPLE }):Play()
-    TweenService:Create(InnerDiamond, T_FAST, {
-        BackgroundColor3 = isCharged and C_ORANGE or C_PURPLE,
-        BackgroundTransparency = math.clamp(0.85 - (activeCount * 0.1), 0.3, 0.85)
-    }):Play()
-end
+    local stroke = Instance.new("UIStroke")
+    stroke.Color = C_DIM
+    stroke.Thickness = 1.2
+    stroke.Transparency = 0.4
+    stroke.Parent = btn
 
-for _, feat in ipairs(Features) do
-    -- Garis Laser Penghubung ke Core
-    local tether = Instance.new("Frame")
-    tether.AnchorPoint = Vector2.new(0.5, 0.5)
-    tether.BackgroundColor3 = C_DIM
-    tether.BackgroundTransparency = 0.72
-    tether.BorderSizePixel = 0
-    tether.ZIndex = 4
-    tether.Parent = TetherLayer
-
-    local tGrad = Instance.new("UIGradient")
-    tGrad.Transparency = NumberSequence.new({
-        NumberSequenceKeypoint.new(0, 0.85),
-        NumberSequenceKeypoint.new(0.5, 0.1),
-        NumberSequenceKeypoint.new(1, 0.85),
-    })
-    tGrad.Parent = tether
-
-    -- Kapsul Satelit
-    local sat = Instance.new("TextButton")
-    sat.AnchorPoint = Vector2.new(0.5, 0.5)
-    sat.Size = UDim2.fromOffset(88, 30)
-    sat.BackgroundColor3 = C_VOID
-    sat.BackgroundTransparency = 0.20
-    sat.Text = ""
-    sat.AutoButtonColor = false
-    sat.ZIndex = 10
-    sat.Parent = Hub
-    local sc = Instance.new("UICorner") sc.CornerRadius = UDim.new(1, 0) sc.Parent = sat
-    local ss = Instance.new("UIStroke") ss.Color = C_DIM ss.Thickness = 1.4 ss.Transparency = 0.35 ss.Parent = sat
-
-    local dot = Instance.new("Frame")
-    dot.AnchorPoint = Vector2.new(0, 0.5)
-    dot.Position = UDim2.new(0, 9, 0.5, 0)
-    dot.Size = UDim2.fromOffset(7, 7)
-    dot.BackgroundColor3 = C_DIM
-    dot.ZIndex = 11
-    dot.Parent = sat
-    local dc = Instance.new("UICorner") dc.CornerRadius = UDim.new(1, 0) dc.Parent = dot
+    local bar = Instance.new("Frame")
+    bar.Size = UDim2.new(0, 4, 1, 0)
+    bar.BackgroundColor3 = C_DIM
+    bar.BorderSizePixel = 0
+    bar.Parent = btn
 
     local lbl = Instance.new("TextLabel")
-    lbl.Position = UDim2.new(0, 20, 0, 0)
-    lbl.Size = UDim2.new(1, -24, 1, 0)
+    lbl.Position = UDim2.new(0, 12, 0, 0)
+    lbl.Size = UDim2.new(1, -46, 1, 0)
     lbl.BackgroundTransparency = 1
     lbl.Font = Enum.Font.Code
-    lbl.Text = feat.name
+    lbl.Text = dir.name
     lbl.TextColor3 = C_DIM
-    lbl.TextSize = 10
+    lbl.TextSize = 11
     lbl.TextXAlignment = Enum.TextXAlignment.Left
-    lbl.ZIndex = 11
-    lbl.Parent = sat
+    lbl.Parent = btn
 
-    sat.MouseButton1Click:Connect(function()
-        feat.active = not feat.active
-        local col = feat.active and C_ORANGE or C_DIM
-        spawnShockwave(sat, feat.active and C_ORANGE or C_PURPLE, 95)
-        spawnShockwave(Core, feat.active and C_ORANGE or C_PURPLE, 110)
+    local stateLbl = Instance.new("TextLabel")
+    stateLbl.AnchorPoint = Vector2.new(1, 0)
+    stateLbl.Position = UDim2.new(1, -8, 0, 0)
+    stateLbl.Size = UDim2.new(0, 34, 1, 0)
+    stateLbl.BackgroundTransparency = 1
+    stateLbl.Font = Enum.Font.Code
+    stateLbl.Text = "[OFF]"
+    stateLbl.TextColor3 = C_DIM
+    stateLbl.TextSize = 10
+    stateLbl.TextXAlignment = Enum.TextXAlignment.Right
+    stateLbl.Parent = btn
 
-        TweenService:Create(ss, T_FAST, { Color = col, Transparency = feat.active and 0.05 or 0.35 }):Play()
-        TweenService:Create(dot, T_FAST, { BackgroundColor3 = col }):Play()
-        TweenService:Create(lbl, T_FAST, { TextColor3 = feat.active and C_TEXT or C_DIM }):Play()
-        TweenService:Create(tether, T_FAST, {
-            BackgroundColor3 = feat.active and C_ORANGE or C_DIM,
-            BackgroundTransparency = feat.active and 0.25 or 0.72
-        }):Play()
-        updateCoreEnergy()
+    btn.MouseButton1Click:Connect(function()
+        dir.active = not dir.active
+        local col = dir.active and C_EMBER or C_DIM
+        local borderCol = dir.active and C_CRIMSON or C_DIM
+        stateLbl.Text = dir.active and "[ON]" or "[OFF]"
+
+        TweenService:Create(stroke, T_FAST, { Color = borderCol, Transparency = dir.active and 0.05 or 0.4 }):Play()
+        TweenService:Create(bar, T_FAST, { BackgroundColor3 = col }):Play()
+        TweenService:Create(lbl, T_FAST, { TextColor3 = dir.active and C_TEXT or C_DIM }):Play()
+        TweenService:Create(stateLbl, T_FAST, { TextColor3 = col }):Play()
+        pushLog(dir.name .. (dir.active and " ENGAGED" or " HALTED"))
     end)
-
-    table.insert(Satellites, {
-        feat = feat,
-        btn = sat,
-        tether = tether,
-        curAngle = feat.angle
-    })
 end
 
--- 6. Tombol Close Kecil di Atas Inti
-local CloseBtn = Instance.new("TextButton")
-CloseBtn.AnchorPoint = Vector2.new(0.5, 0.5)
-CloseBtn.Position = UDim2.new(0.5, 0, 0, 12)
-CloseBtn.Size = UDim2.fromOffset(22, 22)
-CloseBtn.BackgroundColor3 = Color3.fromRGB(220, 55, 80)
-CloseBtn.BackgroundTransparency = 0.65
-CloseBtn.Font = Enum.Font.GothamBold
-CloseBtn.Text = "×"
-CloseBtn.TextColor3 = C_TEXT
-CloseBtn.TextSize = 13
-CloseBtn.ZIndex = 15
-CloseBtn.Parent = Hub
-local clc = Instance.new("UICorner") clc.CornerRadius = UDim.new(1, 0) clc.Parent = CloseBtn
+-- 7. Sleep Mode Pill (Muncul saat [ SLEEP ] ditekan)
+local WakePill = Instance.new("TextButton")
+WakePill.AnchorPoint = Vector2.new(0.5, 0)
+WakePill.Position = UDim2.new(0.5, 0, 0, 12)
+WakePill.Size = UDim2.fromOffset(145, 28)
+WakePill.BackgroundColor3 = C_DARK
+WakePill.BackgroundTransparency = 0.15
+WakePill.Font = Enum.Font.Code
+WakePill.Text = "◈ ULTRON [WAKE]"
+WakePill.TextColor3 = C_CRIMSON
+WakePill.TextSize = 11
+WakePill.Visible = false
+WakePill.Parent = ScreenGui
+local wps = Instance.new("UIStroke") wps.Color = C_CRIMSON wps.Thickness = 1.4 wps.Parent = WakePill
 
--- 7. Minimize (Singularitas: Semua Satelit Tersedot ke Inti)
-local function toggleMinimize()
-    isMinimized = not isMinimized
-    targetOrbitScale = isMinimized and 0 or 1
-    spawnShockwave(Core, C_PURPLE, 130)
-
-    TweenService:Create(RingOuter, T_SPRING, {
-        Size = isMinimized and UDim2.fromOffset(0, 0) or UDim2.fromOffset(275, 275)
-    }):Play()
-    TweenService:Create(RingMid, T_SPRING, {
-        Size = isMinimized and UDim2.fromOffset(0, 0) or UDim2.fromOffset(170, 170)
-    }):Play()
-    CloseBtn.Visible = not isMinimized
+local function setSleep(state)
+    isSleeping = state
+    HUD.Visible = not state
+    WakePill.Visible = state
 end
+SleepBtn.MouseButton1Click:Connect(function() setSleep(true) end)
+WakePill.MouseButton1Click:Connect(function() setSleep(false) end)
 
--- Drag Halus pada Core (Tap tanpa geser -> Minimize/Restore)
-local dragging, dragStart, startPos, moved = false, nil, nil, 0
-Core.InputBegan:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-        dragging, moved = true, 0
-        dragStart = input.Position
-        startPos = Hub.Position
-    end
-end)
-
-table.insert(Connections, UserInputService.InputChanged:Connect(function(input)
-    if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-        local d = input.Position - dragStart
-        moved = math.abs(d.X) + math.abs(d.Y)
-        Hub.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
-    end
-end))
-
-table.insert(Connections, UserInputService.InputEnded:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-        if dragging and moved < 6 then toggleMinimize() end
-        dragging = false
-    end
-end))
-
--- 8. Loop Kinetik Real-Time (Rotasi Cincin, Orbit Elips, & Laser Tether)
-local timeAcc = 0
+-- 8. Loop Animasi Visor (Scanline, Reticle Rotation, & Live Telemetry)
+local scanY, fpsAcc, frames = 0, 0, 0
 table.insert(Connections, RunService.RenderStepped:Connect(function(dt)
-    timeAcc += dt
-    orbitScale += (targetOrbitScale - orbitScale) * math.min(dt * 10, 1)
+    if isSleeping then return end
 
-    -- Kecepatan putaran naik jika makin banyak fitur aktif
-    local boost = 1 + (activeCount * 0.35)
-    RingOuter.Rotation = (RingOuter.Rotation + dt * 14 * boost) % 360
-    RingMid.Rotation   = (RingMid.Rotation - dt * 28 * boost) % 360
-    InnerDiamond.Rotation = (InnerDiamond.Rotation + dt * 55 * boost) % 360
+    -- Garis Scan turun halus
+    scanY = (scanY + dt * 0.22) % 1
+    ScanLine.Position = UDim2.fromScale(0, scanY)
 
-    local cx, cy = Hub.AbsoluteSize.X / 2, Hub.AbsoluteSize.Y / 2
+    -- Rotasi Reticle Tengah
+    RetRing.Rotation = (RetRing.Rotation + dt * 18) % 360
 
-    for _, s in ipairs(Satellites) do
-        -- Satelit yang aktif mengorbit sedikit lebih cepat
-        local spd = s.feat.speed * (s.feat.active and 1.35 or 0.7)
-        s.curAngle = (s.curAngle + dt * spd) % 360
-
-        local rad = math.rad(s.curAngle)
-        local r = s.feat.radius * orbitScale
-        -- Sedikit perspektif elips (0.86) agar terasa 3D
-        local ox = math.cos(rad) * r
-        local oy = math.sin(rad) * (r * 0.86)
-
-        s.btn.Position = UDim2.fromOffset(cx + ox, cy + oy)
-        s.btn.Visible = orbitScale > 0.08
-
-        -- Hitung ulang garis laser dari Core ke Satelit
-        local dist = math.sqrt(ox * ox + oy * oy)
-        s.tether.Visible = orbitScale > 0.08
-        s.tether.Position = UDim2.fromOffset(cx + ox * 0.5, cy + oy * 0.5)
-        s.tether.Size = UDim2.fromOffset(dist, s.feat.active and 2.5 or 1.2)
-        s.tether.Rotation = math.deg(math.atan2(oy, ox))
+    -- Update FPS & Ping tiap 0.5 detik
+    fpsAcc += dt
+    frames += 1
+    if fpsAcc >= 0.5 then
+        local fps = math.floor(frames / fpsAcc + 0.5)
+        local ping = 0
+        pcall(function()
+            ping = math.floor(Stats.Network.ServerStatsItem["Data Ping"]:GetValue())
+        end)
+        TelemetryLbl.Text = string.format("%d FPS | %d MS | STRINGS: NONE", fps, ping)
+        fpsAcc, frames = 0, 0
     end
 end))
 
