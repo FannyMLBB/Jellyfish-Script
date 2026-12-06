@@ -1,17 +1,16 @@
 --[[
-    PRISM // CHROMATIC UI (Dummy Preview - Fisch Theme)
-    Kompatibel: Delta Executor (Touch & Mouse)
-    Fitur: Flowing Rainbow Spectrum Border, Obsidian Base,
-           Chromatic Active Tab, Gradient Toggles & Slider
+    Fake Roblox Disconnected Popup (Error Code: 267 - Troll)
+    Kompatibel: Delta Executor (Mobile Portrait/Landscape & PC)
+    Fitur: Global Blur + Darkened Screen Overlay + Authentic Roblox Error UI
 ]]
 
 local Players = game:GetService("Players")
+local Lighting = game:GetService("Lighting")
 local TweenService = game:GetService("TweenService")
-local UserInputService = game:GetService("UserInputService")
-local RunService = game:GetService("RunService")
 
 local LP = Players.LocalPlayer
-local GUI_NAME = "PrismChromaticUI"
+local GUI_NAME = "FakeDisconnect267"
+local BLUR_NAME = "FakeDisconnectBlur"
 
 -- 1. Safe GUI Parent (Delta)
 local function getGuiParent()
@@ -24,393 +23,158 @@ end
 
 local GuiParent = getGuiParent()
 if GuiParent:FindFirstChild(GUI_NAME) then GuiParent[GUI_NAME]:Destroy() end
+if Lighting:FindFirstChild(BLUR_NAME) then Lighting[BLUR_NAME]:Destroy() end
 
--- Palet Obsidian & Spektrum GIF (Kuning -> Lime -> Cyan -> Biru -> Ungu -> Magenta)
-local C_BASE = Color3.fromRGB(11, 11, 16)
-local C_CARD = Color3.fromRGB(18, 18, 25)
-local C_DIM  = Color3.fromRGB(130, 134, 150)
-local C_TEXT = Color3.fromRGB(245, 247, 255)
+-- 2. Global Blur
+local Blur = Instance.new("BlurEffect")
+Blur.Name = BLUR_NAME
+Blur.Size = 0
+Blur.Enabled = true
+Blur.Parent = Lighting
+TweenService:Create(Blur, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = 20 }):Play()
 
-local SPECTRUM_SEQ = ColorSequence.new({
-    ColorSequenceKeypoint.new(0.00, Color3.fromRGB(255, 240, 0)),   -- Kuning
-    ColorSequenceKeypoint.new(0.20, Color3.fromRGB(115, 255, 70)),  -- Lime
-    ColorSequenceKeypoint.new(0.42, Color3.fromRGB(0, 245, 255)),   -- Cyan
-    ColorSequenceKeypoint.new(0.65, Color3.fromRGB(85, 115, 255)),  -- Biru
-    ColorSequenceKeypoint.new(0.84, Color3.fromRGB(185, 55, 255)),  -- Ungu
-    ColorSequenceKeypoint.new(1.00, Color3.fromRGB(255, 0, 230)),   -- Magenta
-})
-
-local ACTIVE_SEQ = ColorSequence.new(
-    Color3.fromRGB(0, 245, 255),
-    Color3.fromRGB(215, 40, 255)
-)
-
-local T_FAST   = TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-local T_SPRING = TweenInfo.new(0.32, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
-
-local Connections = {}
-local AnimatedGradients = {}
-
-local function attachSpectrum(parent, seq, animate)
-    local g = Instance.new("UIGradient")
-    g.Color = seq or SPECTRUM_SEQ
-    g.Parent = parent
-    if animate then table.insert(AnimatedGradients, g) end
-    return g
-end
-
+-- 3. ScreenGui & Darkened Overlay (Layar Gelap Penuh)
 local ScreenGui = Instance.new("ScreenGui")
 ScreenGui.Name = GUI_NAME
 ScreenGui.ResetOnSpawn = false
+ScreenGui.IgnoreGuiInset = true
+ScreenGui.DisplayOrder = 999999
 ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 ScreenGui.Parent = GuiParent
 
--- 2. Jendela Utama (Obsidian + Flowing Spectrum Border)
-local MainFrame = Instance.new("Frame")
-MainFrame.Name = "PrismWindow"
-MainFrame.AnchorPoint = Vector2.new(0.5, 0.5)
-MainFrame.Position = UDim2.new(0.5, 0, 0.5, 0)
-MainFrame.Size = UDim2.fromOffset(455, 270)
-MainFrame.BackgroundColor3 = C_BASE
-MainFrame.BackgroundTransparency = 0.06
-MainFrame.ClipsDescendants = true
-MainFrame.Parent = ScreenGui
+local DimOverlay = Instance.new("Frame")
+DimOverlay.Name = "DimOverlay"
+DimOverlay.Size = UDim2.fromScale(1, 1)
+DimOverlay.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+DimOverlay.BackgroundTransparency = 1
+DimOverlay.BorderSizePixel = 0
+DimOverlay.Active = true -- Memblokir klik ke game di belakangnya
+DimOverlay.Parent = ScreenGui
+TweenService:Create(DimOverlay, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 0.45 }):Play()
 
-local MainCorner = Instance.new("UICorner")
-MainCorner.CornerRadius = UDim.new(0, 14)
-MainCorner.Parent = MainFrame
+-- 4. Kotak Dialog Roblox Classic (#393B3D)
+local Prompt = Instance.new("Frame")
+Prompt.Name = "ErrorPrompt"
+Prompt.AnchorPoint = Vector2.new(0.5, 0.5)
+Prompt.Position = UDim2.fromScale(0.5, 0.5)
+Prompt.Size = UDim2.new(0.92, 0, 0, 0)
+Prompt.AutomaticSize = Enum.AutomaticSize.Y
+Prompt.BackgroundColor3 = Color3.fromRGB(57, 59, 61)
+Prompt.BorderSizePixel = 0
+Prompt.Parent = DimOverlay
 
-local MainStroke = Instance.new("UIStroke")
-MainStroke.Color = Color3.fromRGB(255, 255, 255)
-MainStroke.Thickness = 2.2
-MainStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-MainStroke.Parent = MainFrame
-attachSpectrum(MainStroke, SPECTRUM_SEQ, true)
+local SizeConstraint = Instance.new("UISizeConstraint")
+SizeConstraint.MaxSize = Vector2.new(400, 999)
+SizeConstraint.Parent = Prompt
 
--- 3. Header Bar (Area Drag)
-local Header = Instance.new("Frame")
-Header.Size = UDim2.new(1, 0, 0, 44)
-Header.BackgroundTransparency = 1
-Header.Parent = MainFrame
+local PromptCorner = Instance.new("UICorner")
+PromptCorner.CornerRadius = UDim.new(0, 10)
+PromptCorner.Parent = Prompt
 
-local HeaderLine = Instance.new("Frame")
-HeaderLine.Position = UDim2.new(0, 0, 1, -1)
-HeaderLine.Size = UDim2.new(1, 0, 0, 1)
-HeaderLine.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-HeaderLine.BackgroundTransparency = 0.85
-HeaderLine.BorderSizePixel = 0
-HeaderLine.Parent = Header
+local PromptLayout = Instance.new("UIListLayout")
+PromptLayout.FillDirection = Enum.FillDirection.Vertical
+PromptLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+PromptLayout.SortOrder = Enum.SortOrder.LayoutOrder
+PromptLayout.Parent = Prompt
 
-local Title = Instance.new("TextLabel")
-Title.Position = UDim2.new(0, 16, 0, 0)
-Title.Size = UDim2.new(0, 220, 1, 0)
-Title.BackgroundTransparency = 1
-Title.Font = Enum.Font.GothamBlack
-Title.Text = "PRISM // FISCH"
-Title.TextColor3 = C_TEXT
-Title.TextSize = 16
-Title.TextXAlignment = Enum.TextXAlignment.Left
-Title.Parent = Header
+-- Header: "Disconnected"
+local TitleBox = Instance.new("Frame")
+TitleBox.Size = UDim2.new(1, 0, 0, 50)
+TitleBox.BackgroundTransparency = 1
+TitleBox.LayoutOrder = 1
+TitleBox.Parent = Prompt
 
-local function makeTopBtn(sym, offsetRight)
-    local b = Instance.new("TextButton")
-    b.AnchorPoint = Vector2.new(1, 0.5)
-    b.Position = UDim2.new(1, -offsetRight, 0.5, 0)
-    b.Size = UDim2.fromOffset(26, 26)
-    b.BackgroundTransparency = 1
-    b.Font = Enum.Font.GothamBold
-    b.Text = sym
-    b.TextColor3 = C_DIM
-    b.TextSize = 14
-    b.Parent = Header
-    b.MouseEnter:Connect(function() b.TextColor3 = C_TEXT end)
-    b.MouseLeave:Connect(function() b.TextColor3 = C_DIM end)
-    return b
-end
+local TitleLbl = Instance.new("TextLabel")
+TitleLbl.Size = UDim2.fromScale(1, 1)
+TitleLbl.BackgroundTransparency = 1
+TitleLbl.Font = Enum.Font.SourceSansBold
+TitleLbl.Text = "Disconnected"
+TitleLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+TitleLbl.TextSize = 23
+TitleLbl.Parent = TitleBox
 
-local CloseBtn = makeTopBtn("×", 12)
-local MinBtn   = makeTopBtn("—", 42)
+-- Garis Pemisah Tipis
+local Divider = Instance.new("Frame")
+Divider.Size = UDim2.new(1, -24, 0, 1)
+Divider.BackgroundColor3 = Color3.fromRGB(189, 190, 190)
+Divider.BackgroundTransparency = 0.45
+Divider.BorderSizePixel = 0
+Divider.LayoutOrder = 2
+Divider.Parent = Prompt
 
--- 4. Sidebar Kiri & Workspace Kanan
-local Sidebar = Instance.new("Frame")
-Sidebar.Position = UDim2.new(0, 0, 0, 44)
-Sidebar.Size = UDim2.new(0, 118, 1, -44)
-Sidebar.BackgroundTransparency = 1
-Sidebar.Parent = MainFrame
+-- Isi Pesan Error (Sesuai Screenshot)
+local BodyBox = Instance.new("Frame")
+BodyBox.Size = UDim2.new(1, 0, 0, 0)
+BodyBox.AutomaticSize = Enum.AutomaticSize.Y
+BodyBox.BackgroundTransparency = 1
+BodyBox.LayoutOrder = 3
+BodyBox.Parent = Prompt
 
-local SideDivider = Instance.new("Frame")
-SideDivider.Position = UDim2.new(1, -1, 0, 0)
-SideDivider.Size = UDim2.new(0, 1, 1, 0)
-SideDivider.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-SideDivider.BackgroundTransparency = 0.88
-SideDivider.BorderSizePixel = 0
-SideDivider.Parent = Sidebar
+local BodyPad = Instance.new("UIPadding")
+BodyPad.PaddingTop = UDim.new(0, 18)
+BodyPad.PaddingBottom = UDim.new(0, 20)
+BodyPad.PaddingLeft = UDim.new(0, 20)
+BodyPad.PaddingRight = UDim.new(0, 20)
+BodyPad.Parent = BodyBox
 
-local SidePad = Instance.new("UIPadding")
-SidePad.PaddingTop = UDim.new(0, 12)
-SidePad.PaddingLeft = UDim.new(0, 10)
-SidePad.PaddingRight = UDim.new(0, 10)
-SidePad.Parent = Sidebar
+local MsgLbl = Instance.new("TextLabel")
+MsgLbl.Size = UDim2.new(1, 0, 0, 0)
+MsgLbl.AutomaticSize = Enum.AutomaticSize.Y
+MsgLbl.BackgroundTransparency = 1
+MsgLbl.Font = Enum.Font.SourceSans
+MsgLbl.Text = "You have been kicked by this experience or its moderators. Moderation message:\n\nYou have been banned by our anticheat for repeated violations.\n\nIf you believe this was a mistake, you may submit an appeal for review.\n(Error Code: 267)"
+MsgLbl.TextColor3 = Color3.fromRGB(189, 190, 190)
+MsgLbl.TextSize = 18
+MsgLbl.TextWrapped = true
+MsgLbl.TextXAlignment = Enum.TextXAlignment.Center
+MsgLbl.TextYAlignment = Enum.TextYAlignment.Center
+MsgLbl.Parent = BodyBox
 
-local SideList = Instance.new("UIListLayout")
-SideList.Padding = UDim.new(0, 8)
-SideList.Parent = Sidebar
+-- Area Tombol "Leave"
+local BtnBox = Instance.new("Frame")
+BtnBox.Size = UDim2.new(1, 0, 0, 56)
+BtnBox.BackgroundTransparency = 1
+BtnBox.LayoutOrder = 4
+BtnBox.Parent = Prompt
 
-local Workspace = Instance.new("Frame")
-Workspace.Position = UDim2.new(0, 126, 0, 52)
-Workspace.Size = UDim2.new(1, -138, 1, -64)
-Workspace.BackgroundTransparency = 1
-Workspace.Parent = MainFrame
+local BtnPad = Instance.new("UIPadding")
+BtnPad.PaddingBottom = UDim.new(0, 16)
+BtnPad.PaddingLeft = UDim.new(0, 16)
+BtnPad.PaddingRight = UDim.new(0, 16)
+BtnPad.Parent = BtnBox
 
-local TabNames = { "FISHING", "TELEPORT", "SETTINGS" }
-local Pages, TabBtns = {}, {}
+local LeaveBtn = Instance.new("TextButton")
+LeaveBtn.Size = UDim2.new(1, 0, 1, 0)
+LeaveBtn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+LeaveBtn.Font = Enum.Font.SourceSansSemibold
+LeaveBtn.Text = "Leave"
+LeaveBtn.TextColor3 = Color3.fromRGB(57, 59, 61)
+LeaveBtn.TextSize = 19
+LeaveBtn.AutoButtonColor = false
+LeaveBtn.Parent = BtnBox
 
-for idx, name in ipairs(TabNames) do
-    local pg = Instance.new("ScrollingFrame")
-    pg.Size = UDim2.fromScale(1, 1)
-    pg.BackgroundTransparency = 1
-    pg.BorderSizePixel = 0
-    pg.ScrollBarThickness = 2
-    pg.CanvasSize = UDim2.new(0, 0, 0, 0)
-    pg.AutomaticCanvasSize = Enum.AutomaticSize.Y
-    pg.Visible = (idx == 1)
-    pg.Parent = Workspace
-    Pages[name] = pg
+local BtnCorner = Instance.new("UICorner")
+BtnCorner.CornerRadius = UDim.new(0, 8)
+BtnCorner.Parent = LeaveBtn
 
-    local isFirst = (idx == 1)
-    local tb = Instance.new("TextButton")
-    tb.Size = UDim2.new(1, 0, 0, 32)
-    tb.BackgroundColor3 = isFirst and Color3.fromRGB(255, 255, 255) or C_CARD
-    tb.Font = Enum.Font.GothamBold
-    tb.Text = name
-    tb.TextColor3 = isFirst and Color3.fromRGB(10, 10, 15) or C_DIM
-    tb.TextSize = 11
-    tb.AutoButtonColor = false
-    tb.Parent = Sidebar
-    local tc = Instance.new("UICorner") tc.CornerRadius = UDim.new(1, 0) tc.Parent = tb
-
-    local tg = attachSpectrum(tb, ACTIVE_SEQ, false)
-    tg.Enabled = isFirst
-
-    TabBtns[name] = { btn = tb, grad = tg }
-
-    tb.MouseButton1Click:Connect(function()
-        for pName, pFrame in pairs(Pages) do
-            local active = (pName == name)
-            pFrame.Visible = active
-            TabBtns[pName].grad.Enabled = active
-            TabBtns[pName].btn.BackgroundColor3 = active and Color3.fromRGB(255, 255, 255) or C_CARD
-            TabBtns[pName].btn.TextColor3 = active and Color3.fromRGB(10, 10, 15) or C_DIM
-        end
-    end)
-end
-
--- 5. Komponen Tab FISHING (Grid 2 Kolom Toggle + Slider Spektrum Penuh)
-local FishRoot = Instance.new("UIListLayout")
-FishRoot.Padding = UDim.new(0, 10)
-FishRoot.Parent = Pages["FISHING"]
-
-local ToggleGridHolder = Instance.new("Frame")
-ToggleGridHolder.Size = UDim2.new(1, 0, 0, 96)
-ToggleGridHolder.BackgroundTransparency = 1
-ToggleGridHolder.Parent = Pages["FISHING"]
-
-local Grid = Instance.new("UIGridLayout")
-Grid.CellSize = UDim2.new(0.5, -5, 0, 43)
-Grid.CellPadding = UDim2.fromOffset(10, 10)
-Grid.Parent = ToggleGridHolder
-
-local function addPrismToggle(parent, title, defaultOn)
-    local state = defaultOn or false
-    local card = Instance.new("Frame")
-    card.BackgroundColor3 = C_CARD
-    card.Parent = parent
-    local c = Instance.new("UICorner") c.CornerRadius = UDim.new(0, 10) c.Parent = card
-    local s = Instance.new("UIStroke") s.Color = Color3.fromRGB(255, 255, 255) s.Transparency = 0.92 s.Thickness = 1 s.Parent = card
-
-    local lbl = Instance.new("TextLabel")
-    lbl.Position = UDim2.new(0, 12, 0, 0)
-    lbl.Size = UDim2.new(1, -64, 1, 0)
-    lbl.BackgroundTransparency = 1
-    lbl.Font = Enum.Font.GothamSemibold
-    lbl.Text = title
-    lbl.TextColor3 = C_TEXT
-    lbl.TextSize = 11
-    lbl.TextXAlignment = Enum.TextXAlignment.Left
-    lbl.Parent = card
-
-    local track = Instance.new("TextButton")
-    track.AnchorPoint = Vector2.new(1, 0.5)
-    track.Position = UDim2.new(1, -10, 0.5, 0)
-    track.Size = UDim2.fromOffset(40, 20)
-    track.BackgroundColor3 = state and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(40, 42, 54)
-    track.Text = ""
-    track.AutoButtonColor = false
-    track.Parent = card
-    local tc = Instance.new("UICorner") tc.CornerRadius = UDim.new(1, 0) tc.Parent = track
-    local tGrad = attachSpectrum(track, ACTIVE_SEQ, false)
-    tGrad.Enabled = state
-
-    local knob = Instance.new("Frame")
-    knob.AnchorPoint = Vector2.new(0, 0.5)
-    knob.Position = state and UDim2.new(1, -17, 0.5, 0) or UDim2.new(0, 3, 0.5, 0)
-    knob.Size = UDim2.fromOffset(14, 14)
-    knob.BackgroundColor3 = state and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(160, 165, 180)
-    knob.Parent = track
-    local kc = Instance.new("UICorner") kc.CornerRadius = UDim.new(1, 0) kc.Parent = knob
-
-    track.MouseButton1Click:Connect(function()
-        state = not state
-        tGrad.Enabled = state
-        track.BackgroundColor3 = state and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(40, 42, 54)
-        knob.BackgroundColor3 = state and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(160, 165, 180)
-        TweenService:Create(knob, T_SPRING, {
-            Position = state and UDim2.new(1, -17, 0.5, 0) or UDim2.new(0, 3, 0.5, 0)
-        }):Play()
-    end)
-end
-
-addPrismToggle(ToggleGridHolder, "Auto Cast", true)
-addPrismToggle(ToggleGridHolder, "Auto Reel", true)
-addPrismToggle(ToggleGridHolder, "Auto Shake", false)
-addPrismToggle(ToggleGridHolder, "Walk on Water", false)
-
--- Slider Spektrum Penuh (Cast Distance)
-local SliderCard = Instance.new("Frame")
-SliderCard.Size = UDim2.new(1, 0, 0, 58)
-SliderCard.BackgroundColor3 = C_CARD
-SliderCard.Parent = Pages["FISHING"]
-local sc = Instance.new("UICorner") sc.CornerRadius = UDim.new(0, 10) sc.Parent = SliderCard
-local ss = Instance.new("UIStroke") ss.Color = Color3.fromRGB(255, 255, 255) ss.Transparency = 0.92 ss.Thickness = 1 ss.Parent = SliderCard
-
-local SLbl = Instance.new("TextLabel")
-SLbl.Position = UDim2.new(0, 12, 0, 8)
-SLbl.Size = UDim2.new(0.6, 0, 0, 16)
-SLbl.BackgroundTransparency = 1
-SLbl.Font = Enum.Font.GothamSemibold
-SLbl.Text = "Cast Distance"
-SLbl.TextColor3 = C_TEXT
-SLbl.TextSize = 11
-SLbl.TextXAlignment = Enum.TextXAlignment.Left
-SLbl.Parent = SliderCard
-
-local SVal = Instance.new("TextLabel")
-SVal.AnchorPoint = Vector2.new(1, 0)
-SVal.Position = UDim2.new(1, -12, 0, 8)
-SVal.Size = UDim2.fromOffset(50, 16)
-SVal.BackgroundTransparency = 1
-SVal.Font = Enum.Font.GothamBold
-SVal.Text = "65%"
-SVal.TextColor3 = Color3.fromRGB(0, 245, 255)
-SVal.TextSize = 11
-SVal.TextXAlignment = Enum.TextXAlignment.Right
-SVal.Parent = SliderCard
-
-local Bar = Instance.new("Frame")
-Bar.Position = UDim2.new(0, 12, 0, 34)
-Bar.Size = UDim2.new(1, -24, 0, 8)
-Bar.BackgroundColor3 = Color3.fromRGB(32, 34, 44)
-Bar.Parent = SliderCard
-local bc = Instance.new("UICorner") bc.CornerRadius = UDim.new(1, 0) bc.Parent = Bar
-
-local Fill = Instance.new("Frame")
-Fill.Size = UDim2.new(0.65, 0, 1, 0)
-Fill.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-Fill.Parent = Bar
-local fc = Instance.new("UICorner") fc.CornerRadius = UDim.new(1, 0) fc.Parent = Fill
-attachSpectrum(Fill, SPECTRUM_SEQ, false)
-
-local Knob = Instance.new("Frame")
-Knob.AnchorPoint = Vector2.new(0.5, 0.5)
-Knob.Position = UDim2.new(0.65, 0, 0.5, 0)
-Knob.Size = UDim2.fromOffset(6, 16)
-Knob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-Knob.Parent = Bar
-local knc = Instance.new("UICorner") knc.CornerRadius = UDim.new(1, 0) knc.Parent = Knob
-
-local sliding = false
-local function updateSlider(pos)
-    local rel = math.clamp((pos.X - Bar.AbsolutePosition.X) / Bar.AbsoluteSize.X, 0, 1)
-    Fill.Size = UDim2.new(rel, 0, 1, 0)
-    Knob.Position = UDim2.new(rel, 0, 0.5, 0)
-    SVal.Text = math.floor(rel * 100) .. "%"
-end
-Bar.InputBegan:Connect(function(inp)
-    if inp.UserInputType == Enum.UserInputType.Touch or inp.UserInputType == Enum.UserInputType.MouseButton1 then
-        sliding = true updateSlider(inp.Position)
-    end
-end)
-table.insert(Connections, UserInputService.InputChanged:Connect(function(inp)
-    if sliding and (inp.UserInputType == Enum.UserInputType.Touch or inp.UserInputType == Enum.UserInputType.MouseMovement) then
-        updateSlider(inp.Position)
-    end
-end))
-table.insert(Connections, UserInputService.InputEnded:Connect(function(inp)
-    if inp.UserInputType == Enum.UserInputType.Touch or inp.UserInputType == Enum.UserInputType.MouseButton1 then
-        sliding = false
-    end
-end))
-
--- 6. Floating Prism Pill (Minimize)
-local MiniPill = Instance.new("TextButton")
-MiniPill.AnchorPoint = Vector2.new(0.5, 0)
-MiniPill.Position = UDim2.new(0.5, 0, 0, 14)
-MiniPill.Size = UDim2.fromOffset(126, 32)
-MiniPill.BackgroundColor3 = C_BASE
-MiniPill.Font = Enum.Font.GothamBlack
-MiniPill.Text = "PRISM"
-MiniPill.TextColor3 = C_TEXT
-MiniPill.TextSize = 12
-MiniPill.Visible = false
-MiniPill.Parent = ScreenGui
-local mpc = Instance.new("UICorner") mpc.CornerRadius = UDim.new(1, 0) mpc.Parent = MiniPill
-local mps = Instance.new("UIStroke") mps.Color = Color3.fromRGB(255, 255, 255) mps.Thickness = 2 mps.Parent = MiniPill
-attachSpectrum(mps, SPECTRUM_SEQ, true)
-
-MinBtn.MouseButton1Click:Connect(function()
-    MainFrame.Visible = false
-    MiniPill.Visible = true
+-- Efek Pencet & Aksi Saat Tombol "Leave" Ditekan (Menutup Prank & Hapus Blur)
+LeaveBtn.MouseButton1Down:Connect(function()
+    LeaveBtn.BackgroundColor3 = Color3.fromRGB(220, 222, 224)
 end)
 
--- 7. Drag Halus (Header & MiniPill)
-local function enableDrag(handle, target, onTap)
-    local dragging, dragStart, startPos, moved = false, nil, nil, 0
-    handle.InputBegan:Connect(function(inp)
-        if inp.UserInputType == Enum.UserInputType.Touch or inp.UserInputType == Enum.UserInputType.MouseButton1 then
-            dragging, moved = true, 0
-            dragStart, startPos = inp.Position, target.Position
-        end
-    end)
-    table.insert(Connections, UserInputService.InputChanged:Connect(function(inp)
-        if dragging and (inp.UserInputType == Enum.UserInputType.Touch or inp.UserInputType == Enum.UserInputType.MouseMovement) then
-            local d = inp.Position - dragStart
-            moved = math.abs(d.X) + math.abs(d.Y)
-            target.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
-        end
-    end))
-    table.insert(Connections, UserInputService.InputEnded:Connect(function(inp)
-        if inp.UserInputType == Enum.UserInputType.Touch or inp.UserInputType == Enum.UserInputType.MouseButton1 then
-            if dragging and moved < 6 and onTap then onTap() end
-            dragging = false
-        end
-    end))
-end
-enableDrag(Header, MainFrame)
-enableDrag(MiniPill, MiniPill, function()
-    MiniPill.Visible = false
-    MainFrame.Visible = true
+LeaveBtn.MouseButton1Up:Connect(function()
+    LeaveBtn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 end)
 
--- 8. Loop Animasi Aliran Spektrum (Berputar Halus di Border)
-local rot = 0
-table.insert(Connections, RunService.RenderStepped:Connect(function(dt)
-    rot = (rot + dt * 55) % 360
-    for _, g in ipairs(AnimatedGradients) do
-        if g and g.Parent then g.Rotation = rot end
-    end
-end))
-
-CloseBtn.MouseButton1Click:Connect(function()
-    for _, c in ipairs(Connections) do if c.Connected then c:Disconnect() end end
-    ScreenGui:Destroy()
+LeaveBtn.MouseButton1Click:Connect(function()
+    -- Ganti bagian ini jika ingin keluar game beneran: game:Shutdown()
+    local fadeBlur = TweenService:Create(Blur, TweenInfo.new(0.2), { Size = 0 })
+    local fadeDim  = TweenService:Create(DimOverlay, TweenInfo.new(0.2), { BackgroundTransparency = 1 })
+    Prompt.Visible = false
+    fadeBlur:Play()
+    fadeDim:Play()
+    fadeDim.Completed:Connect(function()
+        Blur:Destroy()
+        ScreenGui:Destroy()
+    end)
 end)
