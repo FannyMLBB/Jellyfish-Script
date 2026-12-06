@@ -1,488 +1,361 @@
---[[
-    Liquid Glass UI Preview v3 (Edge Lensing / Curved Refraction Test)
-    Kompatibel: Delta Executor (Mobile/Touch & Mouse)
-    Syarat Wajib: Graphics Quality Roblox minimal level 8+
-]]
-
+--// Liquid Glass Dummy + 3D Beveled Edge Refraction (Delta Compatible)
 local Players = game:GetService("Players")
-local TweenService = game:GetService("TweenService")
-local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
-local Lighting = game:GetService("Lighting")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
 
 local LocalPlayer = Players.LocalPlayer
+local UI_NAME = "LiquidGlassRefractionDummy"
+local FOLDER_NAME = "LiquidGlass3D_Rig"
+local BIND_NAME = "LiquidGlassRefractionSync"
 
--- 1. Safe GUI Parent (Kompatibel Delta)
+--// Bersihkan instance lama jika skrip dijalankan ulang
 local function getGuiParent()
-    local ok, hui = pcall(function() return gethui and gethui() end)
-    if ok and hui then return hui end
-    local okCore, coreGui = pcall(function() return game:GetService("CoreGui") end)
-    if okCore and coreGui then return coreGui end
-    return LocalPlayer:WaitForChild("PlayerGui")
+	if typeof(gethui) == "function" then
+		return gethui()
+	end
+	local ok, coreGui = pcall(function()
+		return game:GetService("CoreGui")
+	end)
+	if ok and coreGui then
+		return coreGui
+	end
+	return LocalPlayer:WaitForChild("PlayerGui")
 end
 
-local GuiParent = getGuiParent()
-local GUI_NAME = "LiquidGlassFischPreview"
-
--- Cleanup instance lama
-if GuiParent:FindFirstChild(GUI_NAME) then GuiParent[GUI_NAME]:Destroy() end
-if workspace.CurrentCamera:FindFirstChild("LiquidGlassFolder") then
-    workspace.CurrentCamera.LiquidGlassFolder:Destroy()
+local guiParent = getGuiParent()
+if guiParent:FindFirstChild(UI_NAME) then
+	guiParent[UI_NAME]:Destroy()
 end
-if Lighting:FindFirstChild("LiquidGlassDoF") then Lighting.LiquidGlassDoF:Destroy() end
-
-local function tween(obj, info, props)
-    local t = TweenService:Create(obj, info, props)
-    t:Play()
-    return t
+pcall(function()
+	RunService:UnbindFromRenderStep(BIND_NAME)
+end)
+if workspace.CurrentCamera and workspace.CurrentCamera:FindFirstChild(FOLDER_NAME) then
+	workspace.CurrentCamera[FOLDER_NAME]:Destroy()
 end
 
-local TWEEN_LIQUID = TweenInfo.new(0.45, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-local TWEEN_SPRING = TweenInfo.new(0.38, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
-local TWEEN_FAST   = TweenInfo.new(0.22, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+--// Pengaturan Refraksi
+local CONFIG = {
+	Distance = 1.0,          -- Jarak kaca dari kamera (stud)
+	EdgeRatio = 0.16,        -- Ketebalan area belokan tepi (relatif terhadap ukuran frame)
+	TiltAngles = {15, 25, 35, 45},
+	TiltIndex = 2,           -- Default: 25 derajat
+	CenterTransparency = 0.97,
+	EdgeTransparency = 0.95,
+	GlassTint = Color3.fromRGB(215, 190, 255),
+}
 
-local Connections = {}
-local ShimmerEnabled = true
-local EdgeCylinderEnabled = true   -- Efek melengkung di 4 pinggiran (Border Silinder)
-local ConvexLensEnabled = false    -- Efek lensa cembung penuh (SpecialMesh Sphere)
-local BlurDoFEnabled = false       -- Dimatikan dulu agar refraksi tajam terlihat jelas
-local LensThickness = 0.08         -- Ketebalan kelengkungan lensa
-local GlassTransparency = 0.30
-
--- 2. Setup 3D Glass Objects (Border Silinder + Lensa Cembung)
-local GlassFolder = Instance.new("Folder")
-GlassFolder.Name = "LiquidGlassFolder"
-GlassFolder.Parent = workspace.CurrentCamera
-
-local function makeGlassPart(name, shape)
-    local p = Instance.new("Part")
-    p.Name = name
-    p.Shape = shape or Enum.PartType.Block
-    p.Material = Enum.Material.Glass
-    p.Color = Color3.fromRGB(255, 255, 255)
-    p.Transparency = 0.985 -- Nilai optimal refraksi Glass Roblox
-    p.Anchored = true
-    p.CanCollide = false
-    p.CanQuery = false
-    p.CanTouch = false
-    p.CastShadow = false
-    p.CFrame = CFrame.new(0, 99999, 0)
-    p.Parent = GlassFolder
-    return p
-end
-
--- 4 Silinder untuk pembiasan melengkung khusus di pinggiran
-local EdgeTop    = makeGlassPart("EdgeTop", Enum.PartType.Cylinder)
-local EdgeBottom = makeGlassPart("EdgeBottom", Enum.PartType.Cylinder)
-local EdgeLeft   = makeGlassPart("EdgeLeft", Enum.PartType.Cylinder)
-local EdgeRight  = makeGlassPart("EdgeRight", Enum.PartType.Cylinder)
-
--- 1 Part Cembung (SpecialMesh Sphere) untuk efek lensa penuh
-local ConvexPart = makeGlassPart("ConvexLens", Enum.PartType.Block)
-local ConvexMesh = Instance.new("SpecialMesh")
-ConvexMesh.MeshType = Enum.MeshType.Sphere
-ConvexMesh.Parent = ConvexPart
-
-local DoF = Instance.new("DepthOfFieldEffect")
-DoF.Name = "LiquidGlassDoF"
-DoF.FarIntensity = 0
-DoF.FocusDistance = 51.6
-DoF.InFocusRadius = 50
-DoF.NearIntensity = 1
-DoF.Enabled = BlurDoFEnabled
-DoF.Parent = Lighting
-
--- 3. ScreenGui Utama
+--// Buat ScreenGui
 local ScreenGui = Instance.new("ScreenGui")
-ScreenGui.Name = GUI_NAME
+ScreenGui.Name = UI_NAME
+ScreenGui.IgnoreGuiInset = true
 ScreenGui.ResetOnSpawn = false
 ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-ScreenGui.Parent = GuiParent
+ScreenGui.Parent = guiParent
 
--- 4. Main Window (Dynamic Rim Shimmer khusus di pembatas terluar)
+--// Helper: Rim Shimmer Border
+local function applyLiquidStyle(frame, cornerRadius)
+	frame.BackgroundColor3 = Color3.fromRGB(18, 12, 28)
+	frame.BackgroundTransparency = 0.58
+	frame.BorderSizePixel = 0
+
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, cornerRadius)
+	corner.Parent = frame
+
+	local stroke = Instance.new("UIStroke")
+	stroke.Thickness = 1.6
+	stroke.Transparency = 0.15
+	stroke.Color = Color3.fromRGB(255, 255, 255)
+	stroke.Parent = frame
+
+	local gradient = Instance.new("UIGradient")
+	gradient.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0.0, Color3.fromRGB(255, 95, 215)),
+		ColorSequenceKeypoint.new(0.35, Color3.fromRGB(160, 90, 255)),
+		ColorSequenceKeypoint.new(0.7, Color3.fromRGB(255, 130, 80)),
+		ColorSequenceKeypoint.new(1.0, Color3.fromRGB(255, 95, 215)),
+	})
+	gradient.Parent = stroke
+
+	return gradient
+end
+
+--// Main Window
 local MainFrame = Instance.new("Frame")
-MainFrame.Name = "MainGlass"
-MainFrame.AnchorPoint = Vector2.new(0.5, 0.5)
-MainFrame.Position = UDim2.new(0.5, 0, 0.5, 0)
-MainFrame.Size = UDim2.new(0, 440, 0, 290)
-MainFrame.BackgroundColor3 = Color3.fromRGB(14, 18, 28)
-MainFrame.BackgroundTransparency = GlassTransparency
-MainFrame.ClipsDescendants = true
+MainFrame.Name = "MainFrame"
+MainFrame.Size = UDim2.fromOffset(320, 200)
+MainFrame.Position = UDim2.new(0.5, -160, 0.5, -100)
 MainFrame.Parent = ScreenGui
+local mainGradient = applyLiquidStyle(MainFrame, 16)
 
-local MainCorner = Instance.new("UICorner")
-MainCorner.CornerRadius = UDim.new(0, 22)
-MainCorner.Parent = MainFrame
-
-local OuterStroke = Instance.new("UIStroke")
-OuterStroke.Thickness = 1.6
-OuterStroke.Color = Color3.fromRGB(255, 255, 255)
-OuterStroke.Transparency = 0.10
-OuterStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-OuterStroke.Parent = MainFrame
-
-local OuterRimGrad = Instance.new("UIGradient")
-OuterRimGrad.Rotation = 45
-OuterRimGrad.Transparency = NumberSequence.new({
-    NumberSequenceKeypoint.new(0.00, 0.05),
-    NumberSequenceKeypoint.new(0.30, 0.78),
-    NumberSequenceKeypoint.new(0.50, 0.92),
-    NumberSequenceKeypoint.new(0.70, 0.78),
-    NumberSequenceKeypoint.new(1.00, 0.12),
-})
-OuterRimGrad.Parent = OuterStroke
-
--- Header (Area Drag)
+--// Header Bar
 local Header = Instance.new("Frame")
-Header.Size = UDim2.new(1, 0, 0, 46)
+Header.Name = "Header"
+Header.Size = UDim2.new(1, 0, 0, 38)
 Header.BackgroundTransparency = 1
 Header.Parent = MainFrame
 
 local Title = Instance.new("TextLabel")
-Title.Position = UDim2.new(0, 18, 0, 8)
-Title.Size = UDim2.new(0, 250, 0, 18)
+Title.Size = UDim2.new(1, -90, 1, 0)
+Title.Position = UDim2.fromOffset(14, 0)
 Title.BackgroundTransparency = 1
+Title.Text = "LIQUID GLASS DUMMY"
+Title.TextColor3 = Color3.fromRGB(245, 238, 255)
 Title.Font = Enum.Font.GothamBold
-Title.Text = "FISCH  •  LIQUID LENSING v3"
-Title.TextColor3 = Color3.fromRGB(245, 248, 255)
-Title.TextSize = 13
+Title.TextSize = 14
 Title.TextXAlignment = Enum.TextXAlignment.Left
 Title.Parent = Header
 
-local SubTitle = Instance.new("TextLabel")
-SubTitle.Position = UDim2.new(0, 18, 0, 25)
-SubTitle.Size = UDim2.new(0, 260, 0, 14)
-SubTitle.BackgroundTransparency = 1
-SubTitle.Font = Enum.Font.Gotham
-SubTitle.Text = "Geser UI atau kamera untuk melihat refraksi"
-SubTitle.TextColor3 = Color3.fromRGB(165, 180, 205)
-SubTitle.TextSize = 10
-SubTitle.TextXAlignment = Enum.TextXAlignment.Left
-SubTitle.Parent = Header
+local function makeHeaderBtn(text, offsetX, bgColor)
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.fromOffset(26, 26)
+	btn.Position = UDim2.new(1, offsetX, 0.5, -13)
+	btn.BackgroundColor3 = bgColor
+	btn.BackgroundTransparency = 0.45
+	btn.Text = text
+	btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	btn.Font = Enum.Font.GothamBold
+	btn.TextSize = 14
+	btn.AutoButtonColor = true
+	btn.Parent = Header
 
-local function makeCircleBtn(symbol, offsetRight)
-    local btn = Instance.new("TextButton")
-    btn.Size = UDim2.new(0, 26, 0, 26)
-    btn.AnchorPoint = Vector2.new(1, 0.5)
-    btn.Position = UDim2.new(1, -offsetRight, 0.5, 0)
-    btn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-    btn.BackgroundTransparency = 0.88
-    btn.Font = Enum.Font.GothamBold
-    btn.Text = symbol
-    btn.TextColor3 = Color3.fromRGB(235, 242, 255)
-    btn.TextSize = 12
-    btn.AutoButtonColor = false
-    btn.Parent = Header
-    local c = Instance.new("UICorner")
-    c.CornerRadius = UDim.new(1, 0)
-    c.Parent = btn
-    return btn
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(1, 0)
+	c.Parent = btn
+	return btn
 end
 
-local CloseBtn = makeCircleBtn("X", 14)
-local MinBtn   = makeCircleBtn("-", 46)
+local MinBtn = makeHeaderBtn("-", -64, Color3.fromRGB(130, 85, 255))
+local CloseBtn = makeHeaderBtn("×", -32, Color3.fromRGB(255, 80, 120))
 
--- Floating Pill
-local RestorePill = Instance.new("TextButton")
-RestorePill.AnchorPoint = Vector2.new(0.5, 0)
-RestorePill.Position = UDim2.new(0.5, 0, 0, 16)
-RestorePill.Size = UDim2.new(0, 130, 0, 36)
-RestorePill.BackgroundColor3 = Color3.fromRGB(16, 20, 30)
-RestorePill.BackgroundTransparency = 0.30
-RestorePill.Font = Enum.Font.GothamBold
-RestorePill.Text = "Liquid v3"
-RestorePill.TextColor3 = Color3.fromRGB(240, 246, 255)
-RestorePill.TextSize = 12
-RestorePill.AutoButtonColor = false
-RestorePill.Visible = false
-RestorePill.Parent = ScreenGui
-local pc = Instance.new("UICorner") pc.CornerRadius = UDim.new(1, 0) pc.Parent = RestorePill
+--// Body Dummy Controls
+local InfoLabel = Instance.new("TextLabel")
+InfoLabel.Size = UDim2.new(1, -28, 0, 44)
+InfoLabel.Position = UDim2.fromOffset(14, 48)
+InfoLabel.BackgroundTransparency = 1
+InfoLabel.Text = "Geser UI ke area terang/objek 3D untuk melihat pembiasan lensa di tepi.\n(Wajib Graphics Quality >= 8)"
+InfoLabel.TextColor3 = Color3.fromRGB(220, 210, 235)
+InfoLabel.Font = Enum.Font.Gotham
+InfoLabel.TextSize = 12
+InfoLabel.TextWrapped = true
+InfoLabel.TextXAlignment = Enum.TextXAlignment.Left
+InfoLabel.Parent = MainFrame
 
-local isMinimized = false
-local function setMinimized(state)
-    isMinimized = state
-    MainFrame.Visible = not state
-    RestorePill.Visible = state
+local TiltBtn = Instance.new("TextButton")
+TiltBtn.Size = UDim2.new(1, -28, 0, 36)
+TiltBtn.Position = UDim2.fromOffset(14, 108)
+TiltBtn.BackgroundColor3 = Color3.fromRGB(150, 80, 255)
+TiltBtn.BackgroundTransparency = 0.35
+TiltBtn.Text = "Refraction Tilt: " .. CONFIG.TiltAngles[CONFIG.TiltIndex] .. "°"
+TiltBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+TiltBtn.Font = Enum.Font.GothamSemibold
+TiltBtn.TextSize = 13
+TiltBtn.Parent = MainFrame
+
+local tiltCorner = Instance.new("UICorner")
+tiltCorner.CornerRadius = UDim.new(0, 10)
+tiltCorner.Parent = TiltBtn
+
+local EdgeBtn = Instance.new("TextButton")
+EdgeBtn.Size = UDim2.new(1, -28, 0, 32)
+EdgeBtn.Position = UDim2.fromOffset(14, 152)
+EdgeBtn.BackgroundColor3 = Color3.fromRGB(255, 115, 90)
+EdgeBtn.BackgroundTransparency = 0.45
+EdgeBtn.Text = "Edge Width: Normal (16%)"
+EdgeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+EdgeBtn.Font = Enum.Font.GothamSemibold
+EdgeBtn.TextSize = 12
+EdgeBtn.Parent = MainFrame
+
+local edgeCorner = Instance.new("UICorner")
+edgeCorner.CornerRadius = UDim.new(0, 10)
+edgeCorner.Parent = EdgeBtn
+
+--// Mini Page (Compact Minimize)
+local MiniFrame = Instance.new("Frame")
+MiniFrame.Name = "MiniFrame"
+MiniFrame.Size = UDim2.fromOffset(140, 40)
+MiniFrame.Position = UDim2.new(0.5, -70, 0.15, 0)
+MiniFrame.Visible = false
+MiniFrame.Parent = ScreenGui
+local miniGradient = applyLiquidStyle(MiniFrame, 20)
+
+local RestoreBtn = Instance.new("TextButton")
+RestoreBtn.Size = UDim2.new(1, 0, 1, 0)
+RestoreBtn.BackgroundTransparency = 1
+RestoreBtn.Text = "◆ LIQUID UI"
+RestoreBtn.TextColor3 = Color3.fromRGB(250, 240, 255)
+RestoreBtn.Font = Enum.Font.GothamBold
+RestoreBtn.TextSize = 13
+RestoreBtn.Parent = MiniFrame
+
+--// Sistem Dragging (Support Mouse & Touch Mobile)
+local function enableDrag(dragHandle, targetFrame, onClickWithoutDrag)
+	local dragging = false
+	local moved = false
+	local dragStart, startPos
+
+	dragHandle.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			moved = false
+			dragStart = input.Position
+			startPos = targetFrame.Position
+
+			input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End then
+					dragging = false
+					if not moved and onClickWithoutDrag then
+						onClickWithoutDrag()
+					end
+				end
+			end)
+		end
+	end)
+
+	UserInputService.InputChanged:Connect(function(input)
+		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+			local delta = input.Position - dragStart
+			if delta.Magnitude > 5 then
+				moved = true
+			end
+			targetFrame.Position = UDim2.new(
+				startPos.X.Scale, startPos.X.Offset + delta.X,
+				startPos.Y.Scale, startPos.Y.Offset + delta.Y
+			)
+		end
+	end)
 end
-MinBtn.MouseButton1Click:Connect(function() setMinimized(true) end)
-RestorePill.MouseButton1Click:Connect(function() setMinimized(false) end)
 
--- Fluid Drag
-local function enableDrag(handle, target)
-    local dragging, dragStart, startPos = false, nil, nil
-    handle.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-            dragging, dragStart, startPos = true, input.Position, target.Position
-        end
-    end)
-    table.insert(Connections, UserInputService.InputChanged:Connect(function(input)
-        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-            local delta = input.Position - dragStart
-            tween(target, TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-                Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
-            })
-        end
-    end))
-    table.insert(Connections, UserInputService.InputEnded:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-            dragging = false
-        end
-    end))
-end
 enableDrag(Header, MainFrame)
-enableDrag(RestorePill, RestorePill)
+enableDrag(RestoreBtn, MiniFrame, function()
+	MiniFrame.Visible = false
+	MainFrame.Visible = true
+end)
 
--- Kontainer Glass Lab
-local Page = Instance.new("ScrollingFrame")
-Page.Position = UDim2.new(0, 14, 0, 50)
-Page.Size = UDim2.new(1, -28, 1, -62)
-Page.BackgroundTransparency = 1
-Page.BorderSizePixel = 0
-Page.ScrollBarThickness = 2
-Page.CanvasSize = UDim2.new(0, 0, 0, 0)
-Page.AutomaticCanvasSize = Enum.AutomaticSize.Y
-Page.Parent = MainFrame
+MinBtn.MouseButton1Click:Connect(function()
+	MainFrame.Visible = false
+	MiniFrame.Visible = true
+end)
 
-local Layout = Instance.new("UIListLayout")
-Layout.Padding = UDim.new(0, 8)
-Layout.Parent = Page
+TiltBtn.MouseButton1Click:Connect(function()
+	CONFIG.TiltIndex = (CONFIG.TiltIndex % #CONFIG.TiltAngles) + 1
+	TiltBtn.Text = "Refraction Tilt: " .. CONFIG.TiltAngles[CONFIG.TiltIndex] .. "°"
+end)
 
-local function createCard(height)
-    local card = Instance.new("Frame")
-    card.Size = UDim2.new(1, 0, 0, height or 44)
-    card.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-    card.BackgroundTransparency = 0.92
-    card.Parent = Page
-    local c = Instance.new("UICorner") c.CornerRadius = UDim.new(0, 12) c.Parent = card
-    local s = Instance.new("UIStroke")
-    s.Color = Color3.fromRGB(255, 255, 255)
-    s.Transparency = 0.88
-    s.Thickness = 1
-    s.Parent = card
-    return card
+local edgeModes = {
+	{label = "Small (10%)", ratio = 0.10},
+	{label = "Normal (16%)", ratio = 0.16},
+	{label = "Wide (24%)", ratio = 0.24},
+}
+local edgeIdx = 2
+EdgeBtn.MouseButton1Click:Connect(function()
+	edgeIdx = (edgeIdx % #edgeModes) + 1
+	CONFIG.EdgeRatio = edgeModes[edgeIdx].ratio
+	EdgeBtn.Text = "Edge Width: " .. edgeModes[edgeIdx].label
+end)
+
+--// Setup 3D Beveled Glass Rig
+local GlassFolder = Instance.new("Folder")
+GlassFolder.Name = FOLDER_NAME
+GlassFolder.Parent = workspace.CurrentCamera
+
+local function createGlassPart(name, transparency)
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Material = Enum.Material.Glass
+	p.Color = CONFIG.GlassTint
+	p.Transparency = transparency
+	p.CastShadow = false
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.Anchored = true
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	p.Parent = GlassFolder
+	return p
 end
 
-local function addToggle(title, desc, defaultState, callback)
-    local state = defaultState
-    local card = createCard(44)
+local centerGlass = createGlassPart("CenterGlass", CONFIG.CenterTransparency)
+local topEdge     = createGlassPart("TopEdge", CONFIG.EdgeTransparency)
+local bottomEdge  = createGlassPart("BottomEdge", CONFIG.EdgeTransparency)
+local leftEdge    = createGlassPart("LeftEdge", CONFIG.EdgeTransparency)
+local rightEdge   = createGlassPart("RightEdge", CONFIG.EdgeTransparency)
 
-    local lbl = Instance.new("TextLabel")
-    lbl.Position = UDim2.new(0, 12, 0, 6)
-    lbl.Size = UDim2.new(1, -76, 0, 16)
-    lbl.BackgroundTransparency = 1
-    lbl.Font = Enum.Font.GothamSemibold
-    lbl.Text = title
-    lbl.TextColor3 = Color3.fromRGB(240, 245, 255)
-    lbl.TextSize = 12
-    lbl.TextXAlignment = Enum.TextXAlignment.Left
-    lbl.Parent = card
+local allParts = {centerGlass, topEdge, bottomEdge, leftEdge, rightEdge}
 
-    local sub = Instance.new("TextLabel")
-    sub.Position = UDim2.new(0, 12, 0, 22)
-    sub.Size = UDim2.new(1, -76, 0, 14)
-    sub.BackgroundTransparency = 1
-    sub.Font = Enum.Font.Gotham
-    sub.Text = desc
-    sub.TextColor3 = Color3.fromRGB(160, 175, 200)
-    sub.TextSize = 10
-    sub.TextXAlignment = Enum.TextXAlignment.Left
-    sub.Parent = card
+--// Sinkronisasi 3D Glass ke Frame UI Aktif
+local shimmerAngle = 0
+RunService:BindToRenderStep(BIND_NAME, Enum.RenderPriority.Camera.Value + 1, function(dt)
+	local cam = workspace.CurrentCamera
+	if not cam then return end
+	if GlassFolder.Parent ~= cam then
+		GlassFolder.Parent = cam
+	end
 
-    local track = Instance.new("TextButton")
-    track.AnchorPoint = Vector2.new(1, 0.5)
-    track.Position = UDim2.new(1, -12, 0.5, 0)
-    track.Size = UDim2.new(0, 42, 0, 22)
-    track.BackgroundColor3 = state and Color3.fromRGB(34, 197, 94) or Color3.fromRGB(255, 255, 255)
-    track.BackgroundTransparency = state and 0.25 or 0.85
-    track.Text = ""
-    track.AutoButtonColor = false
-    track.Parent = card
-    local tc = Instance.new("UICorner") tc.CornerRadius = UDim.new(1, 0) tc.Parent = track
+	-- Animasi rim shimmer
+	shimmerAngle = (shimmerAngle + dt * 65) % 360
+	mainGradient.Rotation = shimmerAngle
+	miniGradient.Rotation = shimmerAngle
 
-    local knob = Instance.new("Frame")
-    knob.AnchorPoint = Vector2.new(0, 0.5)
-    knob.Position = state and UDim2.new(1, -19, 0.5, 0) or UDim2.new(0, 3, 0.5, 0)
-    knob.Size = UDim2.new(0, 16, 0, 16)
-    knob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-    knob.Parent = track
-    local kc = Instance.new("UICorner") kc.CornerRadius = UDim.new(1, 0) kc.Parent = knob
+	local activeFrame = MainFrame.Visible and MainFrame or (MiniFrame.Visible and MiniFrame or nil)
+	if not activeFrame then
+		for _, p in ipairs(allParts) do
+			p.CFrame = CFrame.new(0, -1e5, 0)
+		end
+		return
+	end
 
-    track.MouseButton1Click:Connect(function()
-        state = not state
-        tween(track, TWEEN_FAST, {
-            BackgroundColor3 = state and Color3.fromRGB(34, 197, 94) or Color3.fromRGB(255, 255, 255),
-            BackgroundTransparency = state and 0.25 or 0.85
-        })
-        tween(knob, TWEEN_SPRING, {
-            Position = state and UDim2.new(1, -19, 0.5, 0) or UDim2.new(0, 3, 0.5, 0)
-        })
-        if callback then callback(state) end
-    end)
-end
+	local vp = cam.ViewportSize
+	if vp.X <= 0 or vp.Y <= 0 then return end
 
-local function addSlider(title, minVal, maxVal, defaultVal, callback)
-    local card = createCard(50)
-    local lbl = Instance.new("TextLabel")
-    lbl.Position = UDim2.new(0, 12, 0, 6)
-    lbl.Size = UDim2.new(0.7, 0, 0, 16)
-    lbl.BackgroundTransparency = 1
-    lbl.Font = Enum.Font.GothamSemibold
-    lbl.Text = title
-    lbl.TextColor3 = Color3.fromRGB(240, 245, 255)
-    lbl.TextSize = 12
-    lbl.TextXAlignment = Enum.TextXAlignment.Left
-    lbl.Parent = card
+	local absPos = activeFrame.AbsolutePosition
+	local absSize = activeFrame.AbsoluteSize
 
-    local valLbl = Instance.new("TextLabel")
-    valLbl.Position = UDim2.new(1, -68, 0, 6)
-    valLbl.Size = UDim2.new(0, 56, 0, 16)
-    valLbl.BackgroundTransparency = 1
-    valLbl.Font = Enum.Font.GothamBold
-    valLbl.Text = string.format("%.2f", defaultVal)
-    valLbl.TextColor3 = Color3.fromRGB(52, 211, 153)
-    valLbl.TextSize = 11
-    valLbl.TextXAlignment = Enum.TextXAlignment.Right
-    valLbl.Parent = card
+	local dist = CONFIG.Distance
+	local planeHeight = 2 * dist * math.tan(math.rad(cam.FieldOfView) * 0.5)
+	local planeWidth = planeHeight * (vp.X / vp.Y)
 
-    local bar = Instance.new("Frame")
-    bar.Position = UDim2.new(0, 12, 0, 30)
-    bar.Size = UDim2.new(1, -24, 0, 8)
-    bar.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-    bar.BackgroundTransparency = 0.85
-    bar.Parent = card
-    local bc = Instance.new("UICorner") bc.CornerRadius = UDim.new(1, 0) bc.Parent = bar
+	local cx = absPos.X + absSize.X * 0.5
+	local cy = absPos.Y + absSize.Y * 0.5
 
-    local fill = Instance.new("Frame")
-    fill.Size = UDim2.new((defaultVal - minVal) / (maxVal - minVal), 0, 1, 0)
-    fill.BackgroundColor3 = Color3.fromRGB(34, 197, 94)
-    fill.BackgroundTransparency = 0.15
-    fill.Parent = bar
-    local fc = Instance.new("UICorner") fc.CornerRadius = UDim.new(1, 0) fc.Parent = fill
+	local nx = (cx / vp.X) - 0.5
+	local ny = 0.5 - (cy / vp.Y)
 
-    local sliding = false
-    local function update(inputPos)
-        local rel = math.clamp((inputPos.X - bar.AbsolutePosition.X) / bar.AbsoluteSize.X, 0, 1)
-        local val = minVal + (maxVal - minVal) * rel
-        fill.Size = UDim2.new(rel, 0, 1, 0)
-        valLbl.Text = string.format("%.2f", val)
-        if callback then callback(val) end
-    end
-    bar.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
-            sliding = true update(input.Position)
-        end
-    end)
-    table.insert(Connections, UserInputService.InputChanged:Connect(function(input)
-        if sliding and (input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseMovement) then
-            update(input.Position)
-        end
-    end))
-    table.insert(Connections, UserInputService.InputEnded:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
-            sliding = false
-        end
-    end))
-end
+	local w = (absSize.X / vp.X) * planeWidth
+	local h = (absSize.Y / vp.Y) * planeHeight
 
--- Kontrol Eksperimen Lensing
-addToggle("Border Silinder (Edge Lensing)", "4 silinder kaca melengkung di pinggiran UI", EdgeCylinderEnabled, function(v)
-    EdgeCylinderEnabled = v
-end)
-addToggle("Lensa Cembung (Full Convex)", "SpecialMesh bulat pipih di seluruh panel", ConvexLensEnabled, function(v)
-    ConvexLensEnabled = v
-end)
-addToggle("3D DoF Blur", "Aktifkan untuk menambah efek buram (blur)", BlurDoFEnabled, function(v)
-    BlurDoFEnabled = v
-    DoF.Enabled = v
-end)
-addSlider("Ketebalan Lensa (Efek Melengkung)", 0.03, 0.25, LensThickness, function(v)
-    LensThickness = v
-end)
-addSlider("Glass Transparency (Bening ↔ Pekat)", 0.10, 0.85, GlassTransparency, function(v)
-    GlassTransparency = v
-    MainFrame.BackgroundTransparency = v
+	local baseCF = cam.CFrame * CFrame.new(nx * planeWidth, ny * planeHeight, -dist)
+	local edgeThick = math.clamp(math.min(w, h) * CONFIG.EdgeRatio, 0.015, 0.14)
+	local tilt = math.rad(CONFIG.TiltAngles[CONFIG.TiltIndex])
+
+	-- Panel tengah
+	centerGlass.Size = Vector3.new(math.max(0.01, w - edgeThick), math.max(0.01, h - edgeThick), 0.02)
+	centerGlass.CFrame = baseCF
+
+	-- 4 Sisi miring (Beveled Refraction Edges)
+	topEdge.Size = Vector3.new(w, edgeThick, 0.035)
+	topEdge.CFrame = baseCF * CFrame.new(0, (h - edgeThick) * 0.5, -0.008) * CFrame.Angles(tilt, 0, 0)
+
+	bottomEdge.Size = Vector3.new(w, edgeThick, 0.035)
+	bottomEdge.CFrame = baseCF * CFrame.new(0, -(h - edgeThick) * 0.5, -0.008) * CFrame.Angles(-tilt, 0, 0)
+
+	leftEdge.Size = Vector3.new(edgeThick, h, 0.035)
+	leftEdge.CFrame = baseCF * CFrame.new(-(w - edgeThick) * 0.5, 0, -0.008) * CFrame.Angles(0, -tilt, 0)
+
+	rightEdge.Size = Vector3.new(edgeThick, h, 0.035)
+	rightEdge.CFrame = baseCF * CFrame.new((w - edgeThick) * 0.5, 0, -0.008) * CFrame.Angles(0, tilt, 0)
 end)
 
--- 5. Sinkronisasi Posisi 3D Glass Setiap Frame
-local function projectToPlane(cam, x, y, depth)
-    local ray = cam:ScreenPointToRay(x, y)
-    local denom = ray.Direction:Dot(cam.CFrame.LookVector)
-    if math.abs(denom) < 1e-4 then return ray.Origin + ray.Direction * depth end
-    return ray.Origin + ray.Direction * (depth / denom)
-end
-
-local angle = 45
-local HIDDEN_CF = CFrame.new(0, 99999, 0)
-
-table.insert(Connections, RunService.RenderStepped:Connect(function(dt)
-    if ShimmerEnabled then
-        angle = (angle + dt * 28) % 360
-        OuterRimGrad.Rotation = angle
-    end
-
-    local cam = workspace.CurrentCamera
-    local visible = MainFrame.Visible and not isMinimized and cam ~= nil
-    DoF.Enabled = visible and BlurDoFEnabled
-
-    if not visible then
-        EdgeTop.CFrame = HIDDEN_CF
-        EdgeBottom.CFrame = HIDDEN_CF
-        EdgeLeft.CFrame = HIDDEN_CF
-        EdgeRight.CFrame = HIDDEN_CF
-        ConvexPart.CFrame = HIDDEN_CF
-        return
-    end
-
-    local pos = MainFrame.AbsolutePosition
-    local sz = MainFrame.AbsoluteSize
-    local depth = 1.0
-
-    local pTL = projectToPlane(cam, pos.X, pos.Y, depth)
-    local pTR = projectToPlane(cam, pos.X + sz.X, pos.Y, depth)
-    local pBL = projectToPlane(cam, pos.X, pos.Y + sz.Y, depth)
-    local pBR = projectToPlane(cam, pos.X + sz.X, pos.Y + sz.Y, depth)
-
-    local width  = (pTR - pTL).Magnitude
-    local height = (pBL - pTL).Magnitude
-    local center = (pTR + pBL) * 0.5
-    local rot = cam.CFrame.Rotation
-
-    -- Mode 1: 4 Border Silinder (Sumbu X = panjang silinder)
-    if EdgeCylinderEnabled then
-        local d = LensThickness
-        EdgeTop.Size = Vector3.new(width, d, d)
-        EdgeTop.CFrame = CFrame.new((pTL + pTR) * 0.5) * rot
-
-        EdgeBottom.Size = Vector3.new(width, d, d)
-        EdgeBottom.CFrame = CFrame.new((pBL + pBR) * 0.5) * rot
-
-        EdgeLeft.Size = Vector3.new(height, d, d)
-        EdgeLeft.CFrame = CFrame.new((pTL + pBL) * 0.5) * rot * CFrame.Angles(0, 0, math.pi / 2)
-
-        EdgeRight.Size = Vector3.new(height, d, d)
-        EdgeRight.CFrame = CFrame.new((pTR + pBR) * 0.5) * rot * CFrame.Angles(0, 0, math.pi / 2)
-    else
-        EdgeTop.CFrame = HIDDEN_CF
-        EdgeBottom.CFrame = HIDDEN_CF
-        EdgeLeft.CFrame = HIDDEN_CF
-        EdgeRight.CFrame = HIDDEN_CF
-    end
-
-    -- Mode 2: Lensa Cembung Penuh (SpecialMesh Sphere)
-    if ConvexLensEnabled then
-        ConvexPart.Size = Vector3.new(width * 0.98, height * 0.98, LensThickness * 2.5)
-        ConvexPart.CFrame = CFrame.new(center) * rot
-    else
-        ConvexPart.CFrame = HIDDEN_CF
-    end
-end))
-
--- 6. Close & Cleanup
+--// Cleanup saat ditutup
 CloseBtn.MouseButton1Click:Connect(function()
-    for _, conn in ipairs(Connections) do
-        if conn.Connected then conn:Disconnect() end
-    end
-    GlassFolder:Destroy()
-    DoF:Destroy()
-    ScreenGui:Destroy()
+	pcall(function()
+		RunService:UnbindFromRenderStep(BIND_NAME)
+	end)
+	if GlassFolder then
+		GlassFolder:Destroy()
+	end
+	ScreenGui:Destroy()
 end)
