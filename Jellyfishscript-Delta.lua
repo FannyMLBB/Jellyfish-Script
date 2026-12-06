@@ -529,4 +529,30 @@ local function enableDrag(handle, target, onTap)
             dragStart, startPos = inp.Position, target.Position
         end
     end)
-    table.insert(Connections, UserInputService.InputChanged:Connect(
+    table.insert(Connections, UserInputService.InputChanged:Connect(function(inp)
+        if dragging and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
+            local d = inp.Position - dragStart
+            moved = math.abs(d.X) + math.abs(d.Y)
+            target.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+        end
+    end))
+    table.insert(Connections, UserInputService.InputEnded:Connect(function(inp)
+        if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+            if dragging and moved < 6 and onTap then onTap() end
+            dragging = false
+        end
+    end))
+end
+
+enableDrag(Header, MainFrame)
+enableDrag(MiniBtn, MiniBtn, function() setMinimized(false) end)
+
+-- Close & Cleanup
+CloseBtn.MouseButton1Click:Connect(function()
+    for _, c in ipairs(Connections) do if c.Connected then c:Disconnect() end end
+    ScreenGui:Destroy()
+end)
+
+-- Pop-in Awal
+MainFrame.Size = UDim2.fromOffset(350, 230)
+TweenService:Create(MainFrame, T_POP, { Size = UDim2.fromOffset(430, 295) }):Play()
